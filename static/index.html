@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JORNSIM</title>
+<style>
+  :root { --bg:#070b12; --panel:rgba(14,22,34,.88); --line:#24364d;
+          --text:#d6e2f0; --dim:#8296ad; --accent:#ffb347; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font:13px/1.4 "Segoe UI", system-ui, sans-serif; overflow:hidden; }
+  #globe { position:fixed; inset:0; }
+  .panel { position:fixed; background:var(--panel); border:1px solid var(--line);
+           border-radius:8px; padding:12px 14px; backdrop-filter:blur(4px); }
+  #controls { top:12px; left:12px; width:270px; }
+  #link { right:12px; bottom:12px; width:min(420px, 42vw); }
+  #legend { right:12px; top:12px; width:190px; }
+  h1 { font-size:16px; margin:0 0 2px; letter-spacing:.06em; }
+  h1 small { font-size:11px; color:var(--dim); font-weight:400; margin-left:6px; }
+  h2 { font-size:12px; margin:0 0 8px; color:var(--dim); font-weight:600;
+       text-transform:uppercase; letter-spacing:.08em; }
+  label { display:flex; justify-content:space-between; margin-top:9px; color:var(--dim); }
+  label b { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; margin:2px 0 0; accent-color:var(--accent); }
+  input[type=date], input[type=number], select {
+    background:#0c1522; color:var(--text); border:1px solid var(--line);
+    border-radius:4px; padding:3px 5px; font:inherit; max-width:160px; }
+  .row { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:9px; color:var(--dim); }
+  .row input[type=number] { width:70px; }
+  button { margin-top:12px; width:100%; padding:6px; background:#17304d; color:var(--text);
+           border:1px solid #2f5682; border-radius:5px; font:inherit; cursor:pointer; }
+  button:hover { background:#1e3e63; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { margin-top:10px; color:var(--dim); min-height:4.2em; font-variant-numeric:tabular-nums; }
+  #targetinfo { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); color:var(--dim);
+                font-variant-numeric:tabular-nums; }
+  #targetinfo b { color:var(--text); }
+  .ringkey { width:11px; height:11px; border:2px solid #4dff88; border-radius:50%; display:inline-block; }
+  #status b { color:var(--text); }
+  #bar { height:12px; border-radius:3px; margin:4px 0 2px; }
+  .ends { display:flex; justify-content:space-between; color:var(--dim); font-size:11px; }
+  .key { display:flex; align-items:center; gap:6px; margin-top:5px; color:var(--dim); font-size:12px; }
+  .key i { width:18px; height:3px; display:inline-block; }
+  canvas#heat { width:100%; display:block; }
+  #linknote { color:var(--dim); font-size:11px; margin-top:4px; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="globe"></div>
+
+<div id="controls" class="panel">
+  <h1>JORNSIM <small id="version"></small></h1>
+  <div style="color:var(--dim)">HF over-the-horizon radar simulator</div>
+
+  <label>Frequency <b id="freqv"></b></label>
+  <input autocomplete="off" id="freq" type="range" min="5" max="30" step="0.5" value="15">
+  <label>Time (UT) <b id="utv"></b></label>
+  <input autocomplete="off" id="ut" type="range" min="0" max="23.5" step="0.5" value="3">
+  <label>Boresight <b id="borev"></b></label>
+  <input autocomplete="off" id="bore" type="range" min="0" max="359" step="1" value="330">
+
+  <div class="row">Date <input autocomplete="off" id="date" type="date" value="2026-10-04"></div>
+  <div class="row">Solar flux F10.7 <input autocomplete="off" id="f107" type="number" min="65" max="300" value="150"></div>
+  <div class="row">Propagation mode
+    <select autocomplete="off" id="mode"><option value="O">O (ordinary)</option>
+                      <option value="X">X (extraordinary)</option>
+                      <option value="none">no magnetic field</option></select></div>
+  <div class="row">Hops
+    <select autocomplete="off" id="hops"><option value="1">1</option>
+                      <option value="2">2</option></select></div>
+  <div class="row">Target
+    <select autocomplete="off" id="target"><option value="airliner">airliner</option>
+                        <option value="jet">small jet</option>
+                        <option value="ship">ship</option></select></div>
+  <div class="row">Place target
+    <select autocomplete="off" id="preset"><option value="">pick a place…</option>
+      <optgroup label="Airports">
+        <option value="airliner|-12.41|130.88">Darwin</option>
+        <option value="airliner|-9.44|147.22">Port Moresby</option>
+        <option value="airliner|-8.75|115.17">Bali (Denpasar)</option>
+        <option value="airliner|-6.13|106.66">Jakarta (Soekarno-Hatta)</option>
+        <option value="airliner|1.36|103.99">Singapore Changi</option>
+        <option value="airliner|14.51|121.02">Manila</option></optgroup>
+      <optgroup label="Sea lanes">
+        <option value="ship|-11.0|127.0">Timor Sea</option>
+        <option value="ship|-10.5|142.2">Torres Strait</option>
+        <option value="ship|-8.4|115.9">Lombok Strait</option>
+        <option value="ship|-6.0|105.8">Sunda Strait</option>
+        <option value="ship|-2.0|118.0">Makassar Strait</option>
+        <option value="ship|3.0|100.5">Malacca Strait</option></optgroup></select></div>
+  <div class="row"><button id="resettarget" type="button">Reset target to boresight</button></div>
+  <div class="row">Colour footprint by
+    <select autocomplete="off" id="colour"><option value="apogee">reflection height</option>
+                        <option value="snr">target detectability</option></select></div>
+  <div class="row"><span><input autocomplete="off" id="showiono" type="checkbox" checked> foF2 overlay</span>
+                   <span><input autocomplete="off" id="showrays" type="checkbox" checked> rays</span></div>
+  <div id="status"></div>
+  <div id="targetinfo"></div>
+</div>
+
+<div id="legend" class="panel">
+  <h2 id="legtitle"></h2>
+  <div id="bar"></div>
+  <div class="ends"><span id="leglo"></span><span id="leghi"></span></div>
+  <div class="key"><i style="background:#ff5a3c"></i> F-layer ray</div>
+  <div class="key"><i style="background:#4aa3ff"></i> E-layer ray</div>
+  <div class="key"><i style="background:#566578"></i> penetrates</div>
+  <div class="key"><span class="ringkey"></span> target: click the globe to move it</div>
+  <div class="key" style="margin-top:8px">Ray heights drawn ×3</div>
+</div>
+
+<div id="link" class="panel">
+  <h2>Link budget along boresight</h2>
+  <canvas id="heat" width="880" height="520"></canvas>
+  <div id="linknote">Signal / (noise + clutter) by ground range and frequency.</div>
+  <button id="runlink">Run frequency sweep</button>
+</div>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
